@@ -6,6 +6,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `typo_noise` no longer alters digits. A mutation that would drop, replace,
+  insert before, or transpose a digit, or drop a separator so two numbers
+  merge, is skipped. Previously a typo could rewrite the facts of the task:
+  in a live run, "within 30 days" became "within 0 days" in the *input*, the
+  model correctly summarised "0 days", and the case was scored as a model
+  failure. Inputs without digits produce byte-identical perturbations, so
+  their `materialized_hash` is unchanged; inputs with digits may materialize
+  different typo samples than before.
+
 ## [0.6.5] — 2026-06-12
 
 Patch release. CLI hygiene and a store-aware `doctor` in the

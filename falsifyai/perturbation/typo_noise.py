@@ -3,6 +3,10 @@
 Each character position is mutated independently with probability ``rate``,
 using one of: drop, insert, substitute, transpose. Resulting edit distance
 is bounded around ``len(input) * rate``.
+
+Digits are protected: a mutation that would drop, replace, insert before, or
+transpose a digit is skipped. Typos should test robustness to surface noise,
+not silently change the facts the task depends on.
 """
 
 import string
@@ -94,6 +98,15 @@ class TypoNoise:
         while i < n:
             if rng.random() < self.rate:
                 op = int(rng.integers(0, 4))
+                prev_out = chars[-1] if chars else ""
+                if _touches_protected(text, i, op, prev_out):
+                    # Leave numbers intact: a typo must not change what the
+                    # input says ("30 days" -> "0 days"). The RNG draws above
+                    # still happen, so text without digits is byte-identical
+                    # to the pre-protection behaviour.
+                    chars.append(text[i])
+                    i += 1
+                    continue
                 if op == 0:
                     # drop current
                     mutation_count += 1
@@ -138,6 +151,29 @@ class TypoNoise:
             ),
             method="mutation_count",
         )
+
+
+def _is_protected(ch: str) -> bool:
+    """Characters typo_noise never alters. Digits carry facts (amounts,
+    durations, ids) whose corruption changes the task, not just its surface."""
+    return ch.isdecimal()
+
+
+def _touches_protected(text: str, i: int, op: int, prev_out: str) -> bool:
+    """Would mutation ``op`` at position ``i`` alter a protected number?
+
+    drop/insert-before/substitute affect ``text[i]``; transpose also moves
+    ``text[i + 1]``. Dropping a separator that sits between two digits in the
+    output would merge two numbers ("1 2" -> "12"), so that drop is blocked too.
+    """
+    if _is_protected(text[i]):
+        return True
+    nxt = text[i + 1] if i + 1 < len(text) else ""
+    if op == 3:
+        return _is_protected(nxt)
+    if op == 0:
+        return bool(prev_out) and _is_protected(prev_out) and _is_protected(nxt)
+    return False
 
 
 def _levenshtein(a: str, b: str) -> int:

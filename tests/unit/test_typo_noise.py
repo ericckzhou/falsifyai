@@ -118,3 +118,56 @@ def test_mutation_count_recorded_in_lineage() -> None:
     for pi in out:
         assert "mutation_count" in pi.lineage.params
         assert isinstance(pi.lineage.params["mutation_count"], int)
+
+
+# --- Protected tokens: digits are never mutated ---------------------------
+# Regression for a live demo finding (2026-11-23): typo_noise turned
+# "within 30 days" into "within 0 days" in the INPUT, so the model faithfully
+# summarised "0 days" and the run blamed the model for a test-induced change.
+
+
+def _digit_runs(text: str) -> list[str]:
+    import re
+
+    return re.findall(r"\d+", text)
+
+
+def test_digits_survive_every_sample_at_high_rate() -> None:
+    text = "Refund within 30 days; order 4521 ships in 2 to 14 days, code 0042."
+    perturbation = TypoNoise(count=25, rate=0.5)
+    for seed in range(40):
+        for sample in perturbation.apply(text, seed=seed):
+            assert _digit_runs(sample.text) == _digit_runs(text), sample.text
+
+
+def test_digits_never_transposed_with_neighbours() -> None:
+    perturbation = TypoNoise(count=50, rate=0.9)
+    for sample in perturbation.apply("a1b22c333d", seed=3):
+        assert _digit_runs(sample.text) == ["1", "22", "333"], sample.text
+
+
+def test_non_digit_characters_are_still_mutated() -> None:
+    text = "Refund within 30 days if the item is unused."
+    samples = TypoNoise(count=5, rate=0.3).apply(text, seed=1)
+    assert any(s.text != text for s in samples)
+
+
+def test_inputs_without_digits_are_byte_identical_to_pre_protection_output() -> None:
+    # Golden values captured from typo_noise BEFORE digit protection was added.
+    # Inputs with no digits must keep their exact perturbations, so existing
+    # specs without numbers keep the same materialized inputs.
+    out = TypoNoise(count=3, rate=0.2).apply(
+        "Summarize this refund policy in one sentence please", seed=7
+    )
+    assert [s.text for s in out] == [
+        "Summarwize this refun dmolicy io neqesntencepleare",
+        "kSummariez th is refnud plociyi n one esntenec lpease",
+        "Summariz uhsi xrefunyk policy in one segntence pleasme",
+    ]
+
+
+def test_mutation_count_excludes_skipped_protected_positions() -> None:
+    perturbation = TypoNoise(count=10, rate=1.0)
+    for sample in perturbation.apply("1234567890", seed=0):
+        assert sample.text == "1234567890"
+        assert sample.lineage.params["mutation_count"] == 0
