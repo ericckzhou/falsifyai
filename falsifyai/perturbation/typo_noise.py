@@ -4,8 +4,9 @@ Each character position is mutated independently with probability ``rate``,
 using one of: drop, insert, substitute, transpose. Resulting edit distance
 is bounded around ``len(input) * rate``.
 
-Digits are protected: a mutation that would drop, replace, insert before, or
-transpose a digit is skipped. Typos should test robustness to surface noise,
+Numbers are protected: a mutation that would drop, replace, insert before, or
+transpose a digit, or a character between two digits ("3.5", "1,500"), is
+skipped. Typos should test robustness to surface noise,
 not silently change the facts the task depends on.
 """
 
@@ -163,12 +164,16 @@ def _touches_protected(text: str, i: int, op: int, prev_out: str) -> bool:
     """Would mutation ``op`` at position ``i`` alter a protected number?
 
     drop/insert-before/substitute affect ``text[i]``; transpose also moves
-    ``text[i + 1]``. Dropping a separator that sits between two digits in the
-    output would merge two numbers ("1 2" -> "12"), so that drop is blocked too.
+    ``text[i + 1]``. A character between two digits is part of the number
+    ("3.5", "1,500"), so it is protected like a digit. Dropping a separator
+    that sits between two digits in the output would merge two numbers
+    ("1  2" -> "12"), so that drop is blocked too.
     """
     if _is_protected(text[i]):
         return True
     nxt = text[i + 1] if i + 1 < len(text) else ""
+    if i > 0 and _is_protected(text[i - 1]) and _is_protected(nxt):
+        return True
     if op == 3:
         return _is_protected(nxt)
     if op == 0:

@@ -8,8 +8,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `typo_noise` no longer alters digits. A mutation that would drop, replace,
-  insert before, or transpose a digit, or drop a separator so two numbers
+- `typo_noise` no longer alters numbers. A mutation that would drop, replace,
+  insert before, or transpose a digit or a character between two digits
+  (the `.` in `3.5`, the `,` in `1,500`), or drop a separator so two numbers
   merge, is skipped. Previously a typo could rewrite the facts of the task:
   in a live run, "within 30 days" became "within 0 days" in the *input*, the
   model correctly summarised "0 days", and the case was scored as a model

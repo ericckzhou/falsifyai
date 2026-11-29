@@ -146,6 +146,18 @@ def test_digits_never_transposed_with_neighbours() -> None:
         assert _digit_runs(sample.text) == ["1", "22", "333"], sample.text
 
 
+def test_separators_inside_numbers_are_preserved() -> None:
+    # "3.5" -> "3k5" or "$1,500" -> "$1 500" keeps every digit but changes the
+    # number, so a character sandwiched between two digits is protected too.
+    text = "Pay $1,500 at 3.5% APR, ref 12-34, by 9:30."
+    numbers = ["1,500", "3.5", "12-34", "9:30"]
+    perturbation = TypoNoise(count=25, rate=0.6)
+    for seed in range(40):
+        for sample in perturbation.apply(text, seed=seed):
+            for number in numbers:
+                assert number in sample.text, sample.text
+
+
 def test_non_digit_characters_are_still_mutated() -> None:
     text = "Refund within 30 days if the item is unused."
     samples = TypoNoise(count=5, rate=0.3).apply(text, seed=1)
