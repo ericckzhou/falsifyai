@@ -378,7 +378,7 @@ contract.
 The artifact-infrastructure track is **complete** (3 of 3 shipped) as of
 v0.4.0:
 
-- `falsifyai verify <session_id>` (integrity check) — eight checks
+- `falsifyai verify <session_id>` (integrity check) — ten checks
   including materialized-hash recomputation and per-case CI bound
   validation. Exit 7 on failure.
 - `falsifyai export <session_id> --bundle <output>.fai.zip`
@@ -524,7 +524,9 @@ first-class evidentiary document a human can read.
 artifacts case-by-case. The regression criterion is a **binary
 verdict-class downgrade** — no thresholds, no weighted scores, no
 hidden heuristics. A reader can predict the exit code from the two
-verdicts alone.
+verdicts alone. A case moving *into* `INVALID_EVAL` also counts as a
+regression: a candidate whose eval broke has not been shown safe, so
+the gate fails rather than passing on "couldn't verify".
 
 Diff is what makes the artifact actionable in CI. The exit code 5
 (REGRESSION) is the operational consequence of a verdict-class

@@ -16,10 +16,12 @@ Exit codes (per [plan.md section 16.1](../../plan.md)):
 - 0 SUCCESS — session verdict STABLE / INFORMATION_PRESENT
 - 1 DEGRADED — session verdict FRAGILE / AMBIGUOUS / INFORMATION_NULL
 - 2 FAILURE — session verdict CONSISTENTLY_WRONG / ADVERSARIALLY_VULNERABLE / INVALID_EVAL
-- 3 ERROR — infrastructure failure (bad spec, missing credential, model call)
+- 3 ERROR — infrastructure failure (bad spec, missing credential, model call),
+  or any uncaught exception (a crash must never exit 1 = DEGRADED)
 - 4 INSUFFICIENT — not enough evidence to discriminate
 
-- 5 REGRESSION — ``diff`` found a verdict-class downgrade or (with ``--strict``) a confidence drop
+- 5 REGRESSION — ``diff`` found a verdict-class downgrade, a move into INVALID_EVAL,
+  or (with ``--strict``) a confidence drop
 - 6 LOW_FALSIFIABILITY — ``diff --strict``: candidate falsifiability below threshold
 - 7 INTEGRITY_FAILURE — ``verify`` found at least one failed integrity check
 """
@@ -29,6 +31,15 @@ import sys
 from collections.abc import Sequence
 
 from falsifyai.cli.errors import CLIError
+
+
+def _non_negative_int(raw: str) -> int:
+    """``--limit`` parser: 0 means unlimited, negatives are rejected (SQLite would
+    read -1 as unlimited while the in-memory store would drop the oldest row)."""
+    value = int(raw)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0, got {value}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -141,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history_parser.add_argument(
         "--limit",
-        type=int,
+        type=_non_negative_int,
         default=20,
         help="Max sessions to show. Default 20; use 0 for unlimited.",
     )
@@ -161,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     timeline_parser.add_argument(
         "--limit",
-        type=int,
+        type=_non_negative_int,
         default=20,
         help="Max sessions to include. Default 20; use 0 for unlimited.",
     )
@@ -365,6 +376,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except CLIError as exc:
         print(f"falsifyai: error: {exc}", file=sys.stderr)
         return exc.exit_code
+    except Exception as exc:
+        # Anything uncaught would exit 1, which is the DEGRADED verdict code.
+        # A crash is an infrastructure failure: exit 3, never a verdict code.
+        print(f"falsifyai: error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 3
 
     # Unknown subcommand (argparse would normally have caught this).
     parser.error(f"unknown command: {args.command}")

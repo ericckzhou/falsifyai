@@ -2,7 +2,7 @@
 
 Proves the run -> save -> verify chain. A real ``cmd_run`` invocation
 against the smoke spec, saved to an on-disk SQLiteStore, should pass
-all 8 integrity checks under ``cmd_verify``.
+all 10 integrity checks under ``cmd_verify``.
 
 A second test mutates the saved JSON payload to corrupt the
 ``materialized_hash`` and confirms ``cmd_verify`` returns exit 7 — proves
@@ -66,7 +66,7 @@ def test_verify_clean_run_returns_exit_0(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
 
     assert rc == 0
-    assert "8 checks, 8 passed, 0 failed" in captured.out
+    assert "10 checks, 10 passed, 0 failed" in captured.out
     assert session_id in captured.out
 
 

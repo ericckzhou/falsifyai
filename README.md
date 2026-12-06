@@ -231,9 +231,9 @@ falsifyai doctor [--store-path PATH]                            # read-only envi
 | 0 | SUCCESS — session verdict STABLE or INFORMATION_PRESENT |
 | 1 | DEGRADED — session verdict FRAGILE, AMBIGUOUS, or INFORMATION_NULL |
 | 2 | FAILURE — session verdict CONSISTENTLY_WRONG, ADVERSARIALLY_VULNERABLE, or INVALID_EVAL |
-| 3 | ERROR — infrastructure failure (bad spec, missing credential, model call failure) |
+| 3 | ERROR — infrastructure failure (bad spec, missing credential, model call failure, or any unexpected crash — a crash never exits 1) |
 | 4 | INSUFFICIENT — not enough evidence to decide |
-| 5 | REGRESSION — `falsifyai diff` detected a verdict-class downgrade (or `--strict` confidence drop ≥ 0.10) |
+| 5 | REGRESSION — `falsifyai diff` detected a verdict-class downgrade, a case moving into `INVALID_EVAL`, or (with `--strict`) a confidence drop ≥ 0.10 |
 | 6 | LOW_FALSIFIABILITY — `falsifyai diff --strict` candidate falsifiability < 0.50 |
 | 7 | INTEGRITY_FAILURE — `falsifyai verify` found at least one failed integrity check |
 

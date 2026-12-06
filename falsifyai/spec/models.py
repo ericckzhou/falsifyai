@@ -13,6 +13,7 @@ _STRICT = ConfigDict(extra="forbid")
 Severity = Literal["critical", "high", "medium", "low"]
 CasingVariant = Literal["upper", "lower", "title"]
 UnicodeMethod = Literal["invisible_space", "zero_width", "homoglyph"]
+JSON_TYPES = frozenset({"object", "array", "string", "number", "integer", "boolean", "null"})
 
 
 class FalsifyMeta(BaseModel):
@@ -174,6 +175,24 @@ class SchemaMatchInvariantSpec(BaseModel):
     json_schema: dict = Field(alias="schema")
     severity: Severity = "high"
 
+    @model_validator(mode="after")
+    def _known_types_only(self) -> "SchemaMatchInvariantSpec":
+        """A typo'd type (``objekt``, ``int``) would make the check always pass."""
+        declared = [("schema.type", self.json_schema.get("type", "object"))]
+        properties = self.json_schema.get("properties", {})
+        if isinstance(properties, dict):
+            declared += [
+                (f"schema.properties.{key}.type", prop["type"])
+                for key, prop in properties.items()
+                if isinstance(prop, dict) and "type" in prop
+            ]
+        unknown = [f"{where}={value!r}" for where, value in declared if value not in JSON_TYPES]
+        if unknown:
+            raise ValueError(
+                f"unknown JSON type(s): {', '.join(unknown)}; expected one of {sorted(JSON_TYPES)}"
+            )
+        return self
+
 
 class PluginInvariantSpec(BaseModel):
     """Reference a third-party invariant registered via entry points.
@@ -232,4 +251,26 @@ class Spec(BaseModel):
             seen.add(case.id)
         if duplicates:
             raise ValueError(f"Duplicate case ids: {sorted(duplicates)}")
+        return self
+
+    @model_validator(mode="after")
+    def _no_unimplemented_settings(self) -> "Spec":
+        """Reject settings the runner accepts but does not honor yet.
+
+        Checked here (not on RunConfig / VerdictConfig) so stored artifacts
+        that carry the old defaults still deserialize.
+        """
+        unhonored = []
+        if "replications" in self.run.model_fields_set and self.run.replications != 1:
+            unhonored.append(f"run.replications={self.run.replications} (each prompt runs once)")
+        if self.run.parallel != 1:
+            unhonored.append(f"run.parallel={self.run.parallel} (cases run sequentially)")
+        for case in self.cases:
+            if not case.verdict_config.use_worst_case_stability:
+                unhonored.append(
+                    f"cases[{case.id}].verdict_config.use_worst_case_stability=false "
+                    "(worst-case stability is always used)"
+                )
+        if unhonored:
+            raise ValueError("not implemented yet: " + "; ".join(unhonored))
         return self

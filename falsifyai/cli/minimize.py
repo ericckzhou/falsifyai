@@ -133,6 +133,8 @@ def cmd_minimize(args: argparse.Namespace) -> int:
     Exit: 0 on a completed search (informational — finding a falsifier is the
     expected outcome, not an error); 3 on infrastructure/spec failure.
     """
+    if args.samples < 1:
+        raise ConfigError(f"--samples must be >= 1, got {args.samples}")
     if args.family not in _SUPPORTED_FAMILIES:
         raise ConfigError(
             f"unsupported family {args.family!r}; choose one of {list(_SUPPORTED_FAMILIES)}"
@@ -185,9 +187,21 @@ def cmd_minimize(args: argparse.Namespace) -> int:
             expected=case_spec.expected,
             invariants=invariants,
             stable_threshold=case_spec.verdict_config.stable_threshold,
+            fragile_threshold=case_spec.verdict_config.fragile_threshold,
             case_seed=spec.run.seed,
         )
         return case_result.verdict
+
+    # Strength 0 = unperturbed reruns. A case that is not STABLE before any
+    # perturbation has no minimal falsifier; reporting the lowest level would lie.
+    unperturbed = _evaluate_at(0.0)
+    if unperturbed is not Verdict.STABLE:
+        print(
+            f"falsifyai minimize | case: {case_spec.id} | family: {args.family}\n"
+            f"case is {unperturbed.value.upper()} with no perturbation; "
+            "nothing to minimize (minimize needs a case that starts STABLE)."
+        )
+        return 0
 
     report = search_minimal_falsifier(
         levels, _evaluate_at, case_id=case_spec.id, family=args.family

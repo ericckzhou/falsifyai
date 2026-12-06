@@ -584,3 +584,23 @@ def test_manifest_json_has_canonical_ordering(tmp_path) -> None:
     second_key_quote = raw.find('"', first_key_quote + 1)
     first_key = raw[first_key_quote + 1 : second_key_quote]
     assert first_key == "attestations", f"manifest is not sorted; first key is {first_key}"
+
+
+def test_failed_write_keeps_existing_bundle(tmp_path: Path, monkeypatch) -> None:
+    """A write that dies mid-zip must not destroy the bundle it would overwrite."""
+    import pytest
+
+    import falsifyai.bundle.writer as writer_mod
+
+    output_path, _ = _do_write(tmp_path)
+    original = output_path.read_bytes()
+
+    def _boom(*_a, **_k) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(writer_mod, "_write_zip_entry", _boom)
+    with pytest.raises(OSError, match="disk full"):
+        _do_write(tmp_path)
+
+    assert output_path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [output_path]  # no stray .tmp

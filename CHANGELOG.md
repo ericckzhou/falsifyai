@@ -17,6 +17,43 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   failure. Inputs without digits produce byte-identical perturbations, so
   their `materialized_hash` is unchanged; inputs with digits may materialize
   different typo samples than before.
+- `typo_noise` also protects a sign or currency mark directly before a digit
+  (`-5`, `+3`, `$5`, `€7`), so "-5 C" can no longer become "5 C".
+- **Crashes exit 3, never 1.** Any uncaught error (missing spec file, unknown
+  `--store-path` scheme, a failed paraphrase API call during materialization,
+  a missing `[nli]` extra) used to print a traceback and exit 1, the DEGRADED
+  verdict code. It now prints a one-line error and exits 3 (ERROR).
+- **`diff`: a move into `INVALID_EVAL` is a regression (exit 5).** A candidate
+  whose every output fails an invariant (baseline included) resolves to
+  `INVALID_EVAL`; `diff` previously called that an informational change and
+  exited 0. Leaving `INVALID_EVAL` stays informational.
+- **`minimize`** passes the case's `fragile_threshold` (it used the default
+  0.5), refuses a case that is not STABLE before any perturbation instead of
+  reporting the lowest level as its "minimal falsifier", and rejects
+  `--samples < 1`.
+- **`verify --all`** checks every session; it silently stopped at 10,000.
+- **`verify` runs 10 checks** (was 8): adds `invalid_eval_count_consistency`
+  and `session_verdict_consistency` (a STABLE / INFORMATION_PRESENT session
+  verdict alongside a FRAGILE / CONSISTENTLY_WRONG / INVALID_EVAL case fails).
+- **`export` writes atomically.** A failed write no longer destroys the bundle
+  `--overwrite` would replace, or leaves a partial zip.
+- `history` / `timeline` reject a negative `--limit` (SQLite and the
+  in-memory store disagreed on what `-1` meant).
+
+### Changed
+
+- **Specs reject settings the runner ignores.** `run.replications` other than
+  1, `run.parallel` other than 1, and `verdict_config.use_worst_case_stability:
+  false` were accepted and silently did nothing; they now fail spec loading
+  with "not implemented yet". Stored artifacts still load.
+- **`schema_match` rejects unknown JSON types** (`type: objekt`,
+  `properties.age.type: int`) at spec load; an unknown type used to pass
+  every output.
+
+### Removed
+
+- Empty placeholder packages `falsifyai.differential`, `falsifyai.reporting`,
+  `falsifyai.session`, `falsifyai.statistical`.
 
 ## [0.6.5] — 2026-06-12
 

@@ -23,8 +23,10 @@ self-referential hash loop); ``manifest.json`` is the authoritative
 location for the id.
 """
 
+import dataclasses
 import hashlib
 import json
+import os
 import shlex
 import zipfile
 from dataclasses import dataclass, field
@@ -100,29 +102,8 @@ def _hash_bytes(data: bytes) -> str:
 
 
 def _manifest_to_dict(manifest: BundleManifest) -> dict[str, Any]:
-    """Convert BundleManifest → dict for JSON serialization."""
-    return {
-        "bundle_format_version": manifest.bundle_format_version,
-        "manifest_schema_version": manifest.manifest_schema_version,
-        "bundle_type": manifest.bundle_type,
-        "bundle_id": manifest.bundle_id,
-        "text_encoding": manifest.text_encoding,
-        "session_id": manifest.session_id,
-        "exported_at": manifest.exported_at,
-        "export_tool": manifest.export_tool,
-        "export_tool_version": manifest.export_tool_version,
-        "falsifyai_version": manifest.falsifyai_version,
-        "platform": manifest.platform,
-        "python_version": manifest.python_version,
-        "exported_under_protest": manifest.exported_under_protest,
-        "pre_export_integrity": manifest.pre_export_integrity,
-        "integrity_scope": manifest.integrity_scope,
-        "attestations": list(manifest.attestations),
-        "signature_slots": list(manifest.signature_slots),
-        "files": [
-            {"path": e.path, "sha256": e.sha256, "size_bytes": e.size_bytes} for e in manifest.files
-        ],
-    }
+    """Convert BundleManifest -> dict for JSON serialization (keys sorted on dump)."""
+    return dataclasses.asdict(manifest)
 
 
 def _compute_bundle_id(manifest_dict_with_placeholder: dict[str, Any]) -> str:
@@ -396,26 +377,7 @@ def write_bundle(
     bundle_id = _compute_bundle_id(_manifest_to_dict(manifest_placeholder))
 
     # 6. Final manifest with the derived id.
-    final_manifest = BundleManifest(
-        bundle_format_version=BUNDLE_FORMAT_VERSION,
-        manifest_schema_version=MANIFEST_SCHEMA_VERSION,
-        bundle_type=BUNDLE_TYPE,
-        bundle_id=bundle_id,
-        text_encoding="utf-8",
-        session_id=artifact.session_id,
-        exported_at=exported_at.isoformat(),
-        export_tool="falsifyai export",
-        export_tool_version=falsifyai_version,
-        falsifyai_version=falsifyai_version,
-        platform=platform,
-        python_version=python_version,
-        exported_under_protest=exported_under_protest,
-        pre_export_integrity=pre_export_integrity,
-        integrity_scope=integrity_scope,
-        attestations=[],
-        signature_slots=[],
-        files=file_entries,
-    )
+    final_manifest = dataclasses.replace(manifest_placeholder, bundle_id=bundle_id)
     manifest_json_bytes = _canonical_json(_manifest_to_dict(final_manifest))
 
     # 7. Write the zip with sorted entry order + pinned ZipInfo.
@@ -428,8 +390,15 @@ def write_bundle(
         all_entries["spec.yaml"] = spec_yaml
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for name in sorted(all_entries.keys()):
-            _write_zip_entry(zf, name, all_entries[name])
+    # Write beside the target, then swap in: a failed write never destroys an
+    # existing bundle (``--overwrite``) or leaves a half-written zip behind.
+    tmp_path = output_path.with_name(output_path.name + ".tmp")
+    try:
+        with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for name in sorted(all_entries.keys()):
+                _write_zip_entry(zf, name, all_entries[name])
+        os.replace(tmp_path, output_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
     return final_manifest

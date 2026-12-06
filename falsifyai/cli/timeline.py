@@ -137,9 +137,7 @@ def cmd_timeline(args: argparse.Namespace) -> int:
         # query_sessions yields newest-first; reverse to chronological.
         newest_first = list(store.query_sessions(case_id=case_id, limit=effective_limit))
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     if not newest_first:
         raise InfrastructureError(

@@ -80,7 +80,7 @@ def test_integrity_report_all_passed_true_on_clean() -> None:
     report = run_integrity_checks(a)
     assert report.all_passed is True
     assert report.session_id == a.session_id
-    assert len(report.results) == 8
+    assert len(report.results) == 10
     assert all(r.status is CheckStatus.PASS for r in report.results)
 
 
@@ -103,6 +103,8 @@ def test_integrity_report_results_ordered_stable() -> None:
         "case_count_consistency",
         "fragile_count_consistency",
         "consistently_wrong_count_consistency",
+        "invalid_eval_count_consistency",
+        "session_verdict_consistency",
         "ci_bounds",
         "falsifiability_score_range",
     ]
@@ -319,3 +321,33 @@ def test_check_8_falsifiability_fails_negative() -> None:
     a2 = dataclasses.replace(a, session_verdict=sv)
     r = _by_name(run_integrity_checks(a2), "falsifiability_score_range")
     assert r.status is CheckStatus.FAIL
+
+
+# ---------------------------------------------------------------------------
+# Check 7: invalid_eval_count; Check 8: session verdict consistency
+# ---------------------------------------------------------------------------
+
+
+def test_check_7_invalid_eval_count_fails_on_mismatch() -> None:
+    a = _clean_artifact(verdict=Verdict.STABLE)
+    bad = dataclasses.replace(
+        a, session_verdict=dataclasses.replace(a.session_verdict, invalid_eval_count=3)
+    )
+    r = _by_name(run_integrity_checks(bad), "invalid_eval_count_consistency")
+    assert r.status is CheckStatus.FAIL
+
+
+def test_check_8_edited_session_verdict_is_caught() -> None:
+    """FRAGILE case + session verdict hand-edited to STABLE must fail verify."""
+    a = _clean_artifact(verdict=Verdict.FRAGILE)
+    bad = dataclasses.replace(
+        a, session_verdict=dataclasses.replace(a.session_verdict, session_verdict=Verdict.STABLE)
+    )
+    r = _by_name(run_integrity_checks(bad), "session_verdict_consistency")
+    assert r.status is CheckStatus.FAIL
+
+
+def test_check_8_passes_on_consistent_fragile_session() -> None:
+    a = _clean_artifact(verdict=Verdict.FRAGILE)
+    r = _by_name(run_integrity_checks(a), "session_verdict_consistency")
+    assert r.status is CheckStatus.PASS
