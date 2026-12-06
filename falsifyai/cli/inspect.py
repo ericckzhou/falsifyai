@@ -281,9 +281,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         except SessionNotFoundError as exc:
             raise InfrastructureError(f"session not found: {args.session_id}") from exc
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     _render_session(
         artifact,

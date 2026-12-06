@@ -130,9 +130,7 @@ def cmd_history(args: argparse.Namespace) -> int:
                 _render_malformed_row(artifact, case_id, 0, stream=stream)
             rows_rendered += 1
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     if not matched_any:
         raise InfrastructureError(

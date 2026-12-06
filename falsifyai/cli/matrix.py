@@ -139,9 +139,7 @@ def cmd_matrix(args: argparse.Namespace) -> int:
                     f"session {session_id!r} not found in store {args.store_path}"
                 ) from exc
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     report = compute_matrix(artifacts)
     _render(report, stream=stream)

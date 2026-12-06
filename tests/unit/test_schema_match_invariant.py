@@ -175,3 +175,36 @@ def test_extracted_json_is_still_schema_validated() -> None:
     result = _check(inv, '```json\n{"capital": 42}\n```')  # number, expected string
     assert result.passed is False
     assert "capital" in result.evidence["type_errors"]  # type: ignore[operator]
+
+
+def test_spec_rejects_unknown_json_type() -> None:
+    """A typo'd type would make _json_type_matches always pass; reject it at load."""
+    import pytest
+    from pydantic import ValidationError
+
+    from falsifyai.spec.models import SchemaMatchInvariantSpec
+
+    with pytest.raises(ValidationError, match="unknown JSON type"):
+        SchemaMatchInvariantSpec.model_validate(
+            {
+                "type": "schema_match",
+                "schema": {"type": "object", "properties": {"a": {"type": "int"}}},
+            }
+        )
+    with pytest.raises(ValidationError, match="unknown JSON type"):
+        SchemaMatchInvariantSpec.model_validate(
+            {"type": "schema_match", "schema": {"type": "objekt"}}
+        )
+    # A union type is valid JSON Schema but unsupported here: clean error, not TypeError.
+    with pytest.raises(ValidationError, match="unknown JSON type"):
+        SchemaMatchInvariantSpec.model_validate(
+            {"type": "schema_match", "schema": {"type": ["string", "null"]}}
+        )
+
+
+def test_spec_json_types_match_runtime_checker() -> None:
+    """The spec-level allow-list and the runtime type map must not drift apart."""
+    from falsifyai.invariants.schema_match import _JSON_TYPES
+    from falsifyai.spec.models import JSON_TYPES
+
+    assert set(_JSON_TYPES) == JSON_TYPES

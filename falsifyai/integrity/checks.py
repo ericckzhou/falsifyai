@@ -1,6 +1,6 @@
 """Pure integrity checks over a stored ReplayArtifact (PR-31).
 
-Eight checks, all required, all surface in the report. None re-resolve the
+Ten checks, all required, all surface in the report. None re-resolve the
 verdict; ``case.verdict`` is read from the artifact, never recomputed.
 
 Discipline:
@@ -13,7 +13,7 @@ Discipline:
 Public surface:
 - :class:`CheckStatus` — PASS / FAIL enum
 - :class:`CheckResult` — one per check
-- :class:`IntegrityReport` — aggregate over all 8
+- :class:`IntegrityReport` — aggregate over all 10
 - :func:`run_integrity_checks` — entry point
 """
 
@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass
 from enum import Enum
 
-from falsifyai.replay.models import CaseResult, ReplayArtifact
+from falsifyai.replay.models import ReplayArtifact
 from falsifyai.spec.materializer import compute_materialized_hash
 from falsifyai.verdict.models import Verdict
 
@@ -135,49 +135,67 @@ def _check_case_count_consistency(artifact: ReplayArtifact) -> CheckResult:
     )
 
 
-def _count_verdict(cases: list[CaseResult], verdict: Verdict) -> int:
-    return sum(1 for c in cases if c.verdict is verdict)
+def _verdict_count_check(field: str, verdict: Verdict):
+    """Checks 5-7: ``session_verdict.<field>`` equals the per-case count of ``verdict``."""
+    name = f"{field}_consistency"
 
-
-def _check_fragile_count_consistency(artifact: ReplayArtifact) -> CheckResult:
-    """Check 5: session_verdict.fragile_count == count of per-case FRAGILE verdicts."""
-    expected = _count_verdict(artifact.case_results, Verdict.FRAGILE)
-    stored = artifact.session_verdict.fragile_count
-    if expected != stored:
+    def check(artifact: ReplayArtifact) -> CheckResult:
+        expected = sum(1 for c in artifact.case_results if c.verdict is verdict)
+        stored = getattr(artifact.session_verdict, field)
+        if expected != stored:
+            return CheckResult(
+                name=name,
+                status=CheckStatus.FAIL,
+                detail=(
+                    f"session_verdict.{field}={stored} but per-case {verdict.name} count={expected}"
+                ),
+            )
         return CheckResult(
-            name="fragile_count_consistency",
-            status=CheckStatus.FAIL,
-            detail=f"session_verdict.fragile_count={stored} but per-case FRAGILE count={expected}",
+            name=name,
+            status=CheckStatus.PASS,
+            detail=f"session_verdict.{field}={stored} matches per-case count",
         )
-    return CheckResult(
-        name="fragile_count_consistency",
-        status=CheckStatus.PASS,
-        detail=f"session_verdict.fragile_count={stored} matches per-case count",
+
+    return check
+
+
+# Mirrors resolve_session's roll-up: a clean session needs every case clean,
+# and INFORMATION_PRESENT needs every case to be INFORMATION_PRESENT.
+_CLEAN_CASE_VERDICTS = frozenset(
+    {Verdict.STABLE, Verdict.INFORMATION_PRESENT, Verdict.INSUFFICIENT}
+)
+
+
+def _check_session_verdict_consistency(artifact: ReplayArtifact) -> CheckResult:
+    """Check 8: a clean session verdict must be one the case verdicts can roll up to.
+
+    A plain rule over stored values; it does not re-run the resolver.
+    """
+    session_verdict = artifact.session_verdict.session_verdict
+    allowed = {
+        Verdict.STABLE: _CLEAN_CASE_VERDICTS,
+        Verdict.INFORMATION_PRESENT: {Verdict.INFORMATION_PRESENT},
+    }.get(session_verdict)
+    offending = (
+        sorted({c.verdict.name for c in artifact.case_results if c.verdict not in allowed})
+        if allowed is not None
+        else []
     )
-
-
-def _check_consistently_wrong_count_consistency(artifact: ReplayArtifact) -> CheckResult:
-    """Check 6: session_verdict.consistently_wrong_count matches per-case CW count."""
-    expected = _count_verdict(artifact.case_results, Verdict.CONSISTENTLY_WRONG)
-    stored = artifact.session_verdict.consistently_wrong_count
-    if expected != stored:
+    if offending:
         return CheckResult(
-            name="consistently_wrong_count_consistency",
+            name="session_verdict_consistency",
             status=CheckStatus.FAIL,
-            detail=(
-                f"session_verdict.consistently_wrong_count={stored} "
-                f"but per-case CONSISTENTLY_WRONG count={expected}"
-            ),
+            detail=f"session verdict {session_verdict.name} but case verdicts include {offending}",
         )
     return CheckResult(
-        name="consistently_wrong_count_consistency",
+        name="session_verdict_consistency",
         status=CheckStatus.PASS,
-        detail=f"session_verdict.consistently_wrong_count={stored} matches per-case count",
+        detail=f"session verdict {session_verdict.name} is consistent with case verdicts",
     )
 
 
 def _check_ci_bounds(artifact: ReplayArtifact) -> CheckResult:
-    """Check 7: per case, 0 ≤ stability_ci_low ≤ stability ≤ stability_ci_high ≤ 1.
+    """Check 9: per case, 0 ≤ stability_ci_low ≤ stability ≤ stability_ci_high ≤ 1.
 
     Pre-PR-11 artifacts (all-zero CI fields) pass trivially — the ordering
     holds and the values are within bounds. That's correct: the zero sentinel
@@ -205,7 +223,7 @@ def _check_ci_bounds(artifact: ReplayArtifact) -> CheckResult:
 
 
 def _check_falsifiability_score_range(artifact: ReplayArtifact) -> CheckResult:
-    """Check 8: 0 ≤ session_verdict.falsifyai_falsifiability_score ≤ 1."""
+    """Check 10: 0 ≤ session_verdict.falsifyai_falsifiability_score ≤ 1."""
     score = artifact.session_verdict.falsifyai_falsifiability_score
     if not (0.0 <= score <= 1.0):
         return CheckResult(
@@ -225,14 +243,16 @@ _CHECKS = [
     _check_created_at_tz_aware,
     _check_materialized_hash,
     _check_case_count_consistency,
-    _check_fragile_count_consistency,
-    _check_consistently_wrong_count_consistency,
+    _verdict_count_check("fragile_count", Verdict.FRAGILE),
+    _verdict_count_check("consistently_wrong_count", Verdict.CONSISTENTLY_WRONG),
+    _verdict_count_check("invalid_eval_count", Verdict.INVALID_EVAL),
+    _check_session_verdict_consistency,
     _check_ci_bounds,
     _check_falsifiability_score_range,
 ]
 
 
 def run_integrity_checks(artifact: ReplayArtifact) -> IntegrityReport:
-    """Run all 8 integrity checks against the artifact and return an aggregated report."""
+    """Run all 10 integrity checks against the artifact and return an aggregated report."""
     results = [check(artifact) for check in _CHECKS]
     return IntegrityReport(session_id=artifact.session_id, results=results)

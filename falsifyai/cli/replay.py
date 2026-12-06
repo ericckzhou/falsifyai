@@ -51,10 +51,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         except SessionNotFoundError as exc:
             raise InfrastructureError(f"session not found: {session_id}") from exc
     finally:
-        # InMemoryStore has no close(); SQLiteStore does.
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     render.render_session(
         artifact,

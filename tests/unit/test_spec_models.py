@@ -59,7 +59,7 @@ def test_minimal_spec_applies_defaults() -> None:
 
 def test_full_spec_parses_all_fields() -> None:
     spec = Spec.model_validate(_load_yaml("full.yaml"))
-    assert spec.run.replications == 3
+    assert spec.run.replications == 1
     assert spec.run.seed == 12345
     case = spec.cases[0]
     assert case.tags == ["geography", "factual"]
@@ -197,4 +197,23 @@ def test_falsify_version_locked_to_1_0() -> None:
     data = _load_yaml("minimal.yaml")
     data["falsify"]["version"] = "2.0"
     with pytest.raises(ValidationError):
+        Spec.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("section", "key", "value"),
+    [
+        ("run", "replications", 3),
+        ("run", "parallel", 4),
+        ("case", "use_worst_case_stability", False),
+    ],
+)
+def test_unimplemented_settings_rejected(section: str, key: str, value: object) -> None:
+    """Settings the runner ignores must fail loudly, not silently do nothing."""
+    data = _load_yaml("minimal.yaml")
+    if section == "run":
+        data["run"][key] = value
+    else:
+        data["cases"][0]["verdict_config"] = {key: value}
+    with pytest.raises(ValidationError, match="not implemented yet"):
         Spec.model_validate(data)

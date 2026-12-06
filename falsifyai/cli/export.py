@@ -125,9 +125,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         render.render_export(manifest, output_path=output_path)
         return 0
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
 
 def _render_warning_if_under_protest(manifest: BundleManifest) -> None:

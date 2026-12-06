@@ -186,9 +186,16 @@ def test_classify_same_tier_is_other_change() -> None:
     )
 
 
-def test_classify_invalid_eval_transitions_are_other_change() -> None:
-    """INVALID_EVAL is off the quality ladder -> never a regression/improvement."""
-    assert _classify_transition(Verdict.STABLE, Verdict.INVALID_EVAL) is TransitionKind.OTHER_CHANGE
+def test_classify_into_invalid_eval_is_regression() -> None:
+    """A candidate whose eval broke must fail the gate: "couldn't verify" is not a pass."""
+    assert _classify_transition(Verdict.STABLE, Verdict.INVALID_EVAL) is TransitionKind.REGRESSED
+    assert (
+        _classify_transition(Verdict.INSUFFICIENT, Verdict.INVALID_EVAL) is TransitionKind.REGRESSED
+    )
+
+
+def test_classify_out_of_invalid_eval_is_other_change() -> None:
+    """Leaving INVALID_EVAL is informational -- the baseline had no trustworthy verdict."""
     assert _classify_transition(Verdict.INVALID_EVAL, Verdict.STABLE) is TransitionKind.OTHER_CHANGE
 
 

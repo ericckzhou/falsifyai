@@ -238,9 +238,6 @@ def cmd_run(args: argparse.Namespace) -> int:
         store.save_session(artifact)
         render.render_session(artifact, store_path=args.store_path)
     finally:
-        # InMemoryStore has no close(); SQLiteStore does.
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     return render.exit_code_for(session_verdict.session_verdict)

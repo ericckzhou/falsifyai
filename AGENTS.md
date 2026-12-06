@@ -106,9 +106,9 @@ Package directory is at repo root, not under `src/`. See [plan.md §4](../plan.m
 falsifyai/                    ← repo root
 ├── pyproject.toml
 ├── falsifyai/                ← Python package
-│   ├── cli/  spec/  session/  perturbation/  execution/
-│   ├── invariants/  oracles/  statistical/  falsifiability/
-│   ├── verdict/  replay/  differential/  reporting/
+│   ├── cli/  spec/  perturbation/  execution/  invariants/
+│   ├── oracles/  falsifiability/  verdict/  replay/
+│   ├── integrity/  bundle/
 ├── tests/
 │   ├── unit/  integration/  fixtures/  meta/
 └── examples/

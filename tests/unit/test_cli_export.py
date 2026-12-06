@@ -53,6 +53,9 @@ class _FakeStore:
     def query_sessions(self, **_kwargs) -> Iterator[ReplayArtifact]:
         yield from sorted(self._artifacts.values(), key=lambda x: x.created_at, reverse=True)
 
+    def close(self) -> None:
+        pass
+
 
 def _args(
     session_id: str | None = "11111111-1111-1111-1111-111111111111",
