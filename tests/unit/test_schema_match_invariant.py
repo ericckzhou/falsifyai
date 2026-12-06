@@ -195,6 +195,11 @@ def test_spec_rejects_unknown_json_type() -> None:
         SchemaMatchInvariantSpec.model_validate(
             {"type": "schema_match", "schema": {"type": "objekt"}}
         )
+    # A union type is valid JSON Schema but unsupported here: clean error, not TypeError.
+    with pytest.raises(ValidationError, match="unknown JSON type"):
+        SchemaMatchInvariantSpec.model_validate(
+            {"type": "schema_match", "schema": {"type": ["string", "null"]}}
+        )
 
 
 def test_spec_json_types_match_runtime_checker() -> None:

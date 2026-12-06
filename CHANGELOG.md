@@ -33,8 +33,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--samples < 1`.
 - **`verify --all`** checks every session; it silently stopped at 10,000.
 - **`verify` runs 10 checks** (was 8): adds `invalid_eval_count_consistency`
-  and `session_verdict_consistency` (a STABLE / INFORMATION_PRESENT session
-  verdict alongside a FRAGILE / CONSISTENTLY_WRONG / INVALID_EVAL case fails).
+  and `session_verdict_consistency` (a STABLE session verdict needs every case
+  STABLE / INFORMATION_PRESENT / INSUFFICIENT; an INFORMATION_PRESENT one needs
+  every case INFORMATION_PRESENT).
 - **`export` writes atomically.** A failed write no longer destroys the bundle
   `--overwrite` would replace, or leaves a partial zip.
 - `history` / `timeline` reject a negative `--limit` (SQLite and the
@@ -48,7 +49,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with "not implemented yet". Stored artifacts still load.
 - **`schema_match` rejects unknown JSON types** (`type: objekt`,
   `properties.age.type: int`) at spec load; an unknown type used to pass
-  every output.
+  every output. Union types (`type: [string, "null"]`) get the same clean
+  error instead of crashing.
 
 ### Removed
 

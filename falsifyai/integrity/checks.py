@@ -159,28 +159,33 @@ def _verdict_count_check(field: str, verdict: Verdict):
     return check
 
 
-# A session that holds a FRAGILE / CONSISTENTLY_WRONG / INVALID_EVAL case takes
-# its colour from that case, so it can never roll up to a clean verdict.
-_CLEAN_SESSION_VERDICTS = frozenset({Verdict.STABLE, Verdict.INFORMATION_PRESENT})
-_TAINTING_CASE_VERDICTS = frozenset(
-    {Verdict.FRAGILE, Verdict.CONSISTENTLY_WRONG, Verdict.INVALID_EVAL}
+# Mirrors resolve_session's roll-up: a clean session needs every case clean,
+# and INFORMATION_PRESENT needs every case to be INFORMATION_PRESENT.
+_CLEAN_CASE_VERDICTS = frozenset(
+    {Verdict.STABLE, Verdict.INFORMATION_PRESENT, Verdict.INSUFFICIENT}
 )
 
 
 def _check_session_verdict_consistency(artifact: ReplayArtifact) -> CheckResult:
-    """Check 8: a clean session verdict is impossible when any case is tainting.
+    """Check 8: a clean session verdict must be one the case verdicts can roll up to.
 
     A plain rule over stored values; it does not re-run the resolver.
     """
     session_verdict = artifact.session_verdict.session_verdict
-    tainted = sorted(
-        {c.verdict.name for c in artifact.case_results if c.verdict in _TAINTING_CASE_VERDICTS}
+    allowed = {
+        Verdict.STABLE: _CLEAN_CASE_VERDICTS,
+        Verdict.INFORMATION_PRESENT: {Verdict.INFORMATION_PRESENT},
+    }.get(session_verdict)
+    offending = (
+        sorted({c.verdict.name for c in artifact.case_results if c.verdict not in allowed})
+        if allowed is not None
+        else []
     )
-    if session_verdict in _CLEAN_SESSION_VERDICTS and tainted:
+    if offending:
         return CheckResult(
             name="session_verdict_consistency",
             status=CheckStatus.FAIL,
-            detail=f"session verdict {session_verdict.name} but case verdicts include {tainted}",
+            detail=f"session verdict {session_verdict.name} but case verdicts include {offending}",
         )
     return CheckResult(
         name="session_verdict_consistency",

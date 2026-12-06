@@ -17,6 +17,8 @@ Eight integrity checks per PR-31 plan §3:
 import dataclasses
 from datetime import UTC, datetime
 
+import pytest
+
 from falsifyai.integrity.checks import (
     CheckResult,
     CheckStatus,
@@ -337,11 +339,22 @@ def test_check_7_invalid_eval_count_fails_on_mismatch() -> None:
     assert r.status is CheckStatus.FAIL
 
 
-def test_check_8_edited_session_verdict_is_caught() -> None:
-    """FRAGILE case + session verdict hand-edited to STABLE must fail verify."""
-    a = _clean_artifact(verdict=Verdict.FRAGILE)
+@pytest.mark.parametrize(
+    ("case_verdict", "edited_to"),
+    [
+        (Verdict.FRAGILE, Verdict.STABLE),
+        (Verdict.ADVERSARIALLY_VULNERABLE, Verdict.STABLE),
+        (Verdict.INFORMATION_NULL, Verdict.STABLE),
+        (Verdict.STABLE, Verdict.INFORMATION_PRESENT),
+    ],
+)
+def test_check_8_edited_session_verdict_is_caught(
+    case_verdict: Verdict, edited_to: Verdict
+) -> None:
+    """A session verdict the case verdicts cannot roll up to must fail verify."""
+    a = _clean_artifact(verdict=case_verdict)
     bad = dataclasses.replace(
-        a, session_verdict=dataclasses.replace(a.session_verdict, session_verdict=Verdict.STABLE)
+        a, session_verdict=dataclasses.replace(a.session_verdict, session_verdict=edited_to)
     )
     r = _by_name(run_integrity_checks(bad), "session_verdict_consistency")
     assert r.status is CheckStatus.FAIL

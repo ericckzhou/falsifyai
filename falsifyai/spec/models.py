@@ -186,7 +186,11 @@ class SchemaMatchInvariantSpec(BaseModel):
                 for key, prop in properties.items()
                 if isinstance(prop, dict) and "type" in prop
             ]
-        unknown = [f"{where}={value!r}" for where, value in declared if value not in JSON_TYPES]
+        unknown = [
+            f"{where}={value!r}"
+            for where, value in declared
+            if not (isinstance(value, str) and value in JSON_TYPES)
+        ]
         if unknown:
             raise ValueError(
                 f"unknown JSON type(s): {', '.join(unknown)}; expected one of {sorted(JSON_TYPES)}"
