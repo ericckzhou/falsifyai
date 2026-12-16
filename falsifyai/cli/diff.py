@@ -17,8 +17,8 @@ regressions with a single command.
 - Regression criterion is **verdict-class downgrade only**, ranked over the
   verdict quality ladder (``_QUALITY_RANK``): a move to a worse rank is a
   regression (e.g. STABLE -> FRAGILE, FRAGILE -> ADVERSARIALLY_VULNERABLE,
-  INFORMATION_PRESENT -> STABLE). No thresholds, no per-stability deltas as
-  regression signals. Predictable by design.
+  INFORMATION_PRESENT -> STABLE), as is any move into INVALID_EVAL. No
+  thresholds, no per-stability deltas as regression signals. Predictable by design.
 - Cases present in only one side are surfaced as ADDED / REMOVED but do NOT
   trigger exit 5. Specs evolve legitimately.
 """
@@ -89,7 +89,9 @@ class DiffReport:
 # INFORMATION_NULL, both "degraded") is OTHER_CHANGE -- not a clear up or down.
 #
 # Seven verdicts are ranked here; two are intentionally OFF the ladder:
-#   - INVALID_EVAL: a broken eval is not a point on the quality axis.
+#   - INVALID_EVAL: a broken eval is not a point on the quality axis. Moving
+#     INTO it is still a REGRESSION (the gate must fail); moving out of it is
+#     informational.
 #   - INSUFFICIENT: "couldn't judge" -- handled asymmetrically below (recovering
 #     FROM it to a positive verdict is an improvement, but degrading INTO it is
 #     informational, not a regression).
@@ -112,10 +114,10 @@ def _classify_transition(baseline: Verdict, candidate: Verdict) -> TransitionKin
     """Decide what kind of transition this verdict-pair represents.
 
     Ranked verdicts compare by ``_QUALITY_RANK``: worse rank -> REGRESSED, better
-    rank -> IMPROVED, tie -> OTHER_CHANGE. Recovering from INSUFFICIENT to a
-    positive verdict is IMPROVED. Anything else (degrading into INSUFFICIENT, or
-    any transition touching INVALID_EVAL) is OTHER_CHANGE -- informational, not a
-    regression.
+    rank -> IMPROVED, tie -> OTHER_CHANGE. Moving INTO INVALID_EVAL is
+    REGRESSED. Recovering from INSUFFICIENT to a positive verdict is IMPROVED.
+    Anything else (degrading into INSUFFICIENT, or leaving INVALID_EVAL) is
+    OTHER_CHANGE -- informational, not a regression.
     """
     if baseline is candidate:
         return TransitionKind.UNCHANGED
@@ -127,6 +129,10 @@ def _classify_transition(baseline: Verdict, candidate: Verdict) -> TransitionKin
         if cand_rank < base_rank:
             return TransitionKind.IMPROVED
         return TransitionKind.OTHER_CHANGE
+    # The candidate's eval broke (e.g. every output fails an invariant, baseline
+    # included). A gate must not read "couldn't verify" as "no regression".
+    if candidate is Verdict.INVALID_EVAL:
+        return TransitionKind.REGRESSED
     # Recovered from "couldn't judge" to a clean positive verdict.
     if baseline is Verdict.INSUFFICIENT and candidate in _POSITIVE_VERDICTS:
         return TransitionKind.IMPROVED
@@ -266,9 +272,7 @@ def cmd_diff(args: argparse.Namespace) -> int:
         baseline = _load_artifact(store, args.baseline_session_id, role="baseline")
         candidate = _load_artifact(store, args.candidate_session_id, role="candidate")
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
     report = compute_diff(baseline, candidate)
     render.render_diff(report, store_path=args.store_path, show_timeline=show_timeline)

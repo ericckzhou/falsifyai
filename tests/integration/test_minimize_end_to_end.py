@@ -54,3 +54,27 @@ def test_minimize_reports_robust_when_model_holds(monkeypatch, capsys) -> None:
 
     out = capsys.readouterr().out
     assert "no falsifier found" in out
+
+
+def test_minimize_refuses_case_that_is_not_stable_unperturbed(monkeypatch, capsys) -> None:
+    """Model is wrong even on the clean prompt -> no falsifier is reported."""
+    spec_path = _EXAMPLES / "fragile.yaml"
+    adapter = MockAdapter()
+    adapter.default_response = "I am not sure."  # wrong on every prompt
+    monkeypatch.setattr(cli_minimize, "build_adapter", lambda model: adapter)
+
+    rc = cli_minimize.cmd_minimize(_args(spec_path))
+    assert rc == 0
+
+    out = capsys.readouterr().out
+    assert "nothing to minimize" in out
+    assert "minimal falsifier" not in out
+
+
+def test_minimize_rejects_zero_samples() -> None:
+    import pytest
+
+    from falsifyai.cli.errors import ConfigError
+
+    with pytest.raises(ConfigError, match="--samples"):
+        cli_minimize.cmd_minimize(_args(_EXAMPLES / "fragile.yaml", samples=0))

@@ -69,6 +69,9 @@ class _FakeStore:
         # Newest-first ordering matches InMemoryStore.query_sessions.
         yield from sorted(self._artifacts.values(), key=lambda x: x.created_at, reverse=True)
 
+    def close(self) -> None:
+        pass
+
 
 def _args(
     session_id: str | None = None,
@@ -126,7 +129,7 @@ def test_no_session_id_and_no_all_raises_infrastructure_error(monkeypatch) -> No
 # ---------------------------------------------------------------------------
 
 
-def test_single_verify_renders_all_8_check_rows(monkeypatch, capsys) -> None:
+def test_single_verify_renders_all_10_check_rows(monkeypatch, capsys) -> None:
     _patch_store(monkeypatch, _FakeStore([_clean_artifact()]))
     cli_verify.cmd_verify(_args("11111111-1111-1111-1111-111111111111"))
     captured = capsys.readouterr()
@@ -137,6 +140,8 @@ def test_single_verify_renders_all_8_check_rows(monkeypatch, capsys) -> None:
         "case_count_consistency",
         "fragile_count_consistency",
         "consistently_wrong_count_consistency",
+        "invalid_eval_count_consistency",
+        "session_verdict_consistency",
         "ci_bounds",
         "falsifiability_score_range",
     ]:
@@ -147,7 +152,7 @@ def test_single_verify_renders_pass_summary_footer(monkeypatch, capsys) -> None:
     _patch_store(monkeypatch, _FakeStore([_clean_artifact()]))
     cli_verify.cmd_verify(_args("11111111-1111-1111-1111-111111111111"))
     captured = capsys.readouterr()
-    assert "8 checks, 8 passed, 0 failed" in captured.out
+    assert "10 checks, 10 passed, 0 failed" in captured.out
     assert "11111111-1111-1111-1111-111111111111" in captured.out
 
 
@@ -157,7 +162,7 @@ def test_single_verify_renders_failed_check_with_FAIL_marker(monkeypatch, capsys
     captured = capsys.readouterr()
     assert "FAIL" in captured.out
     assert "materialized_hash" in captured.out
-    assert "8 checks, 7 passed, 1 failed" in captured.out
+    assert "10 checks, 9 passed, 1 failed" in captured.out
 
 
 # ---------------------------------------------------------------------------
@@ -228,5 +233,18 @@ def test_all_renders_aggregate_footer(monkeypatch, capsys) -> None:
     captured = capsys.readouterr()
     # 2 sessions × 8 checks = 16 total. One session has 1 fail.
     assert "2 sessions" in captured.out
-    assert "15 passed" in captured.out
+    assert "19 passed" in captured.out
     assert "1 failed" in captured.out
+
+
+def test_verify_all_does_not_cap_session_count() -> None:
+    """--all must check every session; a fixed cap silently skips the oldest."""
+    seen: dict = {}
+
+    class _RecordingStore(_FakeStore):
+        def query_sessions(self, **kwargs) -> Iterator[ReplayArtifact]:
+            seen.update(kwargs)
+            yield from ()
+
+    cli_verify._verify_all(_RecordingStore())
+    assert seen["limit"] >= 2**31

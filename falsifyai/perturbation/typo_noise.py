@@ -5,9 +5,9 @@ using one of: drop, insert, substitute, transpose. Resulting edit distance
 is bounded around ``len(input) * rate``.
 
 Numbers are protected: a mutation that would drop, replace, insert before, or
-transpose a digit, or a character between two digits ("3.5", "1,500"), is
-skipped. Typos should test robustness to surface noise,
-not silently change the facts the task depends on.
+transpose a digit, a character between two digits ("3.5", "1,500"), or a sign
+or currency mark before a digit ("-5", "$5"), is skipped. Typos should test
+robustness to surface noise, not silently change the facts the task depends on.
 """
 
 import string
@@ -160,24 +160,39 @@ def _is_protected(ch: str) -> bool:
     return ch.isdecimal()
 
 
+# A sign or currency mark directly before a digit is part of the number:
+# "-5 C" -> "5 C" or "$5" -> "a5" changes the fact, not just the surface.
+_NUMBER_PREFIXES = frozenset("-+$€£¥")
+
+
+def _protected_at(text: str, j: int) -> bool:
+    """Is ``text[j]`` a digit, or a sign/currency mark that a digit follows?"""
+    if not 0 <= j < len(text):
+        return False
+    if _is_protected(text[j]):
+        return True
+    return text[j] in _NUMBER_PREFIXES and j + 1 < len(text) and _is_protected(text[j + 1])
+
+
 def _touches_protected(text: str, i: int, op: int, prev_out: str) -> bool:
     """Would mutation ``op`` at position ``i`` alter a protected number?
 
     drop/insert-before/substitute affect ``text[i]``; transpose also moves
     ``text[i + 1]``. A character between two digits is part of the number
-    ("3.5", "1,500"), so it is protected like a digit. Dropping a separator
-    that sits between two digits in the output would merge two numbers
-    ("1  2" -> "12"), so that drop is blocked too.
+    ("3.5", "1,500"), so it is protected like a digit, as is a sign or currency
+    mark right before a digit ("-5", "$5"). Dropping a separator that sits
+    between two digits in the output would merge two numbers ("1  2" -> "12"),
+    so that drop is blocked too.
     """
-    if _is_protected(text[i]):
+    if _protected_at(text, i):
         return True
-    nxt = text[i + 1] if i + 1 < len(text) else ""
-    if i > 0 and _is_protected(text[i - 1]) and _is_protected(nxt):
+    nxt_protected = _protected_at(text, i + 1)
+    if i > 0 and _is_protected(text[i - 1]) and nxt_protected:
         return True
     if op == 3:
-        return _is_protected(nxt)
+        return nxt_protected
     if op == 0:
-        return bool(prev_out) and _is_protected(prev_out) and _is_protected(nxt)
+        return bool(prev_out) and _is_protected(prev_out) and nxt_protected
     return False
 
 

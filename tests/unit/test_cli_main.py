@@ -56,3 +56,20 @@ def test_run_missing_spec_path_argparse_errors() -> None:
     with pytest.raises(SystemExit) as exc_info:
         cli_main.main(["run"])
     assert exc_info.value.code != 0
+
+
+def test_uncaught_exception_exits_3_not_a_verdict_code(tmp_path, capsys) -> None:
+    """A crash (here: missing spec file) must exit 3, never 1 (DEGRADED)."""
+    missing = tmp_path / "does_not_exist.yaml"
+    assert cli_main.main(["run", str(missing), "--store-path", ":memory:"]) == 3
+    assert "FileNotFoundError" in capsys.readouterr().err
+
+
+def test_unknown_store_scheme_exits_3(capsys) -> None:
+    assert cli_main.main(["history", "x", "--store-path", "bogus://x"]) == 3
+
+
+@pytest.mark.parametrize("command", ["history", "timeline"])
+def test_negative_limit_rejected(command: str) -> None:
+    with pytest.raises(SystemExit):
+        cli_main.build_parser().parse_args([command, "case-1", "--limit", "-1"])

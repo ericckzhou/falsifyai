@@ -158,6 +158,17 @@ def test_separators_inside_numbers_are_preserved() -> None:
                 assert number in sample.text, sample.text
 
 
+def test_signs_and_currency_before_digits_are_preserved() -> None:
+    # "-5 C" -> "5 C" or "$5" -> "a5" keeps the digits but flips the fact.
+    text = "Low of -5 C, high of +3 C; fee $5 or EUR €7."
+    tokens = ["-5", "+3", "$5", "€7"]
+    perturbation = TypoNoise(count=25, rate=0.6)
+    for seed in range(40):
+        for sample in perturbation.apply(text, seed=seed):
+            for token in tokens:
+                assert token in sample.text, sample.text
+
+
 def test_non_digit_characters_are_still_mutated() -> None:
     text = "Refund within 30 days if the item is unused."
     samples = TypoNoise(count=5, rate=0.3).apply(text, seed=1)

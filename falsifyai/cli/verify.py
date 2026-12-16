@@ -1,7 +1,7 @@
 """``falsifyai verify <session_id>`` — replay-artifact integrity validation (PR-31).
 
 Loads one (or, with ``--all``, every) stored ``ReplayArtifact`` from the
-configured ``ReplayStore``, runs 8 integrity checks via
+configured ``ReplayStore``, runs 10 integrity checks via
 :mod:`falsifyai.integrity.checks`, and renders the result.
 
 Invariants:
@@ -16,6 +16,7 @@ Invariants:
 """
 
 import argparse
+import sys
 
 from falsifyai.cli import render
 from falsifyai.cli.errors import InfrastructureError
@@ -35,7 +36,7 @@ def _verify_single(store: ReplayStore, session_id: str) -> IntegrityReport:
 
 
 def _verify_all(store: ReplayStore) -> list[IntegrityReport]:
-    return [run_integrity_checks(a) for a in store.query_sessions(limit=10_000)]
+    return [run_integrity_checks(a) for a in store.query_sessions(limit=sys.maxsize)]
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
@@ -60,9 +61,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         render.render_verify(report, store_path=args.store_path)
         return 0 if report.all_passed else INTEGRITY_FAILURE_EXIT_CODE
     finally:
-        close = getattr(store, "close", None)
-        if callable(close):
-            close()
+        store.close()
 
 
 __all__ = ["INTEGRITY_FAILURE_EXIT_CODE", "cmd_verify"]

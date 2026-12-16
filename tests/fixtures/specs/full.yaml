@@ -10,7 +10,7 @@ model:
   seed: 7
 
 run:
-  replications: 3
+  replications: 1
   parallel: 1
   timeout_seconds: 60
   seed: 12345
